@@ -91,6 +91,7 @@ Move items to **Completado** when shipped (change `- [ ]` to `- [x]` and add PR 
 - [x] **I23. Bot: menú del grupo al día** — `telegram:setup` escribe el menú en todos los alcances de grupo (y en el del grupo del club con `TELEGRAM_CHAT_ID`), borra el de admins y `--estado` muestra cada alcance, para que un menú viejo no tape al nuevo. *(PR #392 · 2026-11-25)*
 - [ ] **I9. "Cargar COMETs" con varias jornadas el mismo día** — Hoy toma una sola "última jornada"; con varias finales el mismo día debería tomar todas las de esa fecha y repartir los informes por rival y categoría.
 - [ ] **I6. Detalle del chequeo SND en Actividad** — Ver desde Actividad, con nombres, qué fichas se actualizaron y quiénes no se encontraron en SND en cada corrida automática.
+- [x] **I24. Login con mayúsculas en el email** — El login buscaba los permisos con el email tal como se escribió, y un `Juan@…` entraba a un panel vacío hasta refrescar. Ahora usa el email que devuelve Auth, el mapeo de permisos y la regla de acceso están en `src/utils/permissions.js` (con test) y un usuario sin acceso ve un mensaje en lugar del panel vacío. *(PR #398 · 2026-12-02)*
 - [ ] **I5. Limpiar errores de lint heredados** y volver bloqueante el lint en CI.
 
 ### H. Auditoría

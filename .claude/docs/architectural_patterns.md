@@ -93,6 +93,8 @@ const canEditFinancialFields = ['ejecutivo', 'admin', 'presidente'].includes(cur
 
 Use pattern A to gate tab access, pattern B to gate individual fields or actions within a tab/form. Both patterns receive `currentUser` as a prop drilled from `App.jsx`.
 
+The flags are mapped from `user_permissions` in one place: `PERMISSION_FLAGS` / `buildCurrentUser` in [src/utils/permissions.js](../../src/utils/permissions.js), used by both the login and the session reload in `App.jsx`. A new flag only needs its column there (and in the test).
+
 ---
 
 ## 6. Controlled Forms with Local formData State
@@ -180,6 +182,6 @@ Used in `getTorneos`, `getComisiones`, `getPendingChangeRequests`. Always place 
 Two separate login flows coexist in [src/components/LoginView.jsx](../../src/components/LoginView.jsx):
 
 - **Admins**: `supabase.auth.signInWithPassword({ email, password })` — standard Supabase Auth
-- **Funcionarios**: POST to the `validate-employee` Supabase Edge Function with `{ govId, employeeId }` — returns a synthetic session object with `role` and `permissions` flags
+- **Funcionarios**: `database.validateEmployee(govId, employeeId)` → `validate-employee` Edge Function, which returns `{ employee, distributions, inventory }` (only when `login_funcionarios_enabled` is on)
 
 The session type is distinguished in `App.jsx` by whether `currentUser.supabaseSession` is present (admin) or not (funcionario). Both paths produce a `currentUser` object with consistent shape (`role`, `canAccessPlayers`, `canAccessViaticos`, etc.).

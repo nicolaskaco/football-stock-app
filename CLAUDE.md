@@ -93,7 +93,7 @@ These are summarized here. [.claude/docs/architectural_patterns.md](.claude/docs
    - `currentUser.categoria` (an array) limits which categories a user sees.
    - The `finanzas` role is the exception: it ignores flags, sees only the Finanzas tab, skips `loadData` and is blocked from every table by RLS (data comes from the `get_players_finanzas` RPC).
    - Some tabs also need an `app_settings` toggle (`tabEnabled('xxx_tab_enabled')`, edited in ConfiguracionTab).
-   - **Adding a permission touches four places:** a DB column, **both** `setCurrentUser` blocks in `App.jsx` (`checkSession` and `handleLogin`, which are duplicated), and the tab gating in `AdminDashboard`.
+   - **Adding a permission touches three places:** a DB column, its entry in `PERMISSION_FLAGS` in [src/utils/permissions.js](src/utils/permissions.js) (plus its test), and the tab gating in `AdminDashboard`. `buildCurrentUser` and `hasDashboardAccess` there are the only place that maps `user_permissions` to `currentUser` and decides who can enter the dashboard; both the login (`handleLogin`) and the reload (`checkSession`) use them.
 8. **Tabs are lazy-loaded** with `React.lazy` plus named-export remapping in `AdminDashboard`. A new tab needs the lazy import, an entry in the `tabs` array, and an `activeTab === '...'` render block.
 9. **Activity logging.** Call `database.logActivity(action, ...)` fire-and-forget for auditable actions. Results appear in ActivityLogTab.
 10. **Styling.** Use Tailwind with the club palette (black / yellow-400). Add `dark:` variants to any new UI, because dark mode is class-based.

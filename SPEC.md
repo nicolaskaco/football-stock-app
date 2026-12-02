@@ -80,10 +80,10 @@ The app is a **Single-Page Application (SPA)** with client-side routing.
 ### Three Login Modes
 
 **Admin login** (email + password):
-1. `supabase.auth.signInWithPassword()` against Supabase Auth
-2. Fetches `user_permissions` row by email to load role + permission flags
+1. `supabase.auth.signInWithPassword()` against Supabase Auth, with the email trimmed and lowercased
+2. Fetches `user_permissions` row by the email **Auth returns** (`data.user.email`, lowercase), not the typed one: the rows and every stored email (`requested_by`, `performed_by`…) are lowercase, so a typed `Juan@…` used to find no row and open an empty dashboard
 3. Routes to `AdminDashboard`
-4. Login requires `can_access_players = true` **or** `role = 'finanzas'` (checked in `checkSession`). A `finanzas` user skips `loadData()` and only loads `finanzasPlayers` through the `get_players_finanzas` RPC (`loadInitialData` in `App.jsx`)
+4. Login requires `can_access_players = true` **or** `role = 'finanzas'` (`hasDashboardAccess` in `src/utils/permissions.js`), checked both on login (`handleLogin`, which signs out and shows "Tu usuario no tiene acceso al panel" otherwise) and on reload (`checkSession`). `buildCurrentUser` from the same file builds `currentUser` in both paths. A `finanzas` user skips `loadData()` and only loads `finanzasPlayers` through the `get_players_finanzas` RPC (`loadInitialData` in `App.jsx`)
 
 **Funcionario (staff) login** (gov ID + employee ID). **Off by default**: toggle `app_settings.login_funcionarios_enabled` (Configuración → Accesos públicos). Off, `LoginView` hides the Administrador/Funcionario selector (it asks `database.getPublicFeature()` on mount) and `validate-employee` rejects the call.
 1. Calls Supabase Edge Function `validate-employee` (source in `supabase/functions/validate-employee/`)

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useMountEffect } from './hooks/useMountEffect';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { LoginView } from './components/LoginView';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -11,6 +12,7 @@ import PlayerQuestionnaire from './forms/PlayerQuestionnaire';
 import { database } from './utils/database';
 import { supabase } from './supabaseClient';
 import { olvidarFotosGuardadas } from './utils/playerPhotos';
+import { buildCurrentUser, hasDashboardAccess, normalizeEmail } from './utils/permissions';
 import { ToastProvider } from './context/ToastContext';
 import { Toast } from './components/Toast';
 import { PublicFeatureGate } from './components/PublicFeatureGate';
@@ -84,60 +86,6 @@ const App = () => {
   const [sprints, setSprints] = useState([]);
   const [finanzasPlayers, setFinanzasPlayers] = useState([]);
 
-  useEffect(() => {
-    const hash = window.location.hash;
-    const hashParams = new URLSearchParams(hash.slice(1));
-    const tokenHash = hashParams.get('token_hash');
-    const isInviteFlow = hash && (hash.includes('type=invite') || hash.includes('type=signup'));
-    const isRecoveryFlow = hash && hash.includes('type=recovery') && !!tokenHash;
-
-    // Single listener — handles invite, admin-generated recovery, and standard password-recovery flows
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY' || (isInviteFlow && session)) {
-        setLoading(false);
-        setCurrentView('set-password');
-      }
-    });
-
-    if (isInviteFlow) {
-      if (tokenHash) {
-        // New flow: link has token_hash in the fragment (WhatsApp-safe).
-        // verifyOtp exchanges it for a session; onAuthStateChange handles the rest.
-        supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'invite' })
-          .then(({ error }) => {
-            if (error) {
-              // Token invalid/expired — fall through to login
-              setLoading(false);
-            }
-            // Success: onAuthStateChange fires and sets 'set-password' view
-          });
-      } else {
-        // Legacy flow: Supabase already exchanged the token and put
-        // access_token in the hash (old direct action_link behaviour).
-        supabase.auth.getSession().then(({ data: { session } }) => {
-          if (session) {
-            setCurrentView('set-password');
-          }
-          setLoading(false);
-        });
-      }
-    } else if (isRecoveryFlow) {
-      // Admin-generated recovery link (WhatsApp-safe hash-fragment approach).
-      // verifyOtp exchanges the token; onAuthStateChange PASSWORD_RECOVERY fires → 'set-password' view.
-      supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' })
-        .then(({ error }) => {
-          if (error) {
-            // Token invalid/expired — fall through to login
-            setLoading(false);
-          }
-        });
-    } else {
-      checkSession();
-    }
-
-    return () => subscription.unsubscribe();
-  }, []);
-
   const checkSession = async () => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -145,44 +93,17 @@ const App = () => {
         const user = session.user;
 
         const { data: permissions, error: permError } = await supabase
-        .from('user_permissions')
-        .select('*')
-        .eq('email', user.email)
-        .single();
+          .from('user_permissions')
+          .select('*')
+          .eq('email', normalizeEmail(user.email))
+          .single();
 
         if (permError) {
           console.error('Error fetching permissions:', permError);
         }
 
-        const isAdmin = permissions?.can_access_players || permissions?.role === 'finanzas' || false;
-        
-        if (isAdmin) {
-          setCurrentUser({ 
-            email: user.email, 
-            isAdmin: true, 
-            name: 'Administrator', 
-            role: permissions?.role || 'user', 
-            canAccessPlayers: permissions?.can_access_players || false, 
-            canAccessViaticos: permissions?.can_access_viatico || false, 
-            canAccessWidgets: permissions?.can_access_widgets || false, 
-            canAccessDirigentes: permissions?.can_access_dirigentes || false, 
-            canEditPlayers: permissions?.can_edit_players || false, 
-            canEditNameVisual: permissions?.editar_nombre_especial || false,
-            categoria: permissions?.categoria ||[], 
-            canEditTorneo: permissions?.edit_torneo || false,
-            canViewTorneo: permissions?.view_torneo || false,
-            canViewComisiones: permissions?.can_view_comisiones || false,
-            canEditComision: permissions?.can_edit_comisiones || false,
-            canAccessRopa: permissions?.can_access_ropa || false,
-            canSeeRopaWidgets: permissions?.can_see_ropa_widgets || false,
-            canViewPartidos: permissions?.can_view_partidos || false,
-            canEditPartidos: permissions?.can_edit_partidos || false,
-            canEditDirigentes: permissions?.can_edit_dirigentes || false,
-            canAccessTesorero: permissions?.can_access_tesorero || false,
-            canViewTarjetas: permissions?.can_view_tarjetas || false,
-            canAccessTareas: permissions?.can_access_tareas || false,
-            canDeleteTareas: permissions?.can_delete_tareas || false,
-          });
+        if (hasDashboardAccess(permissions)) {
+          setCurrentUser(buildCurrentUser(user.email, permissions));
           await loadInitialData(permissions?.role);
           setCurrentView('dashboard');
         }
@@ -285,57 +206,37 @@ const App = () => {
 
   const handleLogin = async (emailOrGovId, password, isAdmin) => {
     if (isAdmin) {
-      try {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: emailOrGovId,
-          password,
-        });
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalizeEmail(emailOrGovId),
+        password,
+      });
+      if (error) throw new Error('Credenciales inválidas: ' + error.message);
 
-        if (error) throw error;
+      // El email que devuelve Auth (normalizado), no el que se escribió: en
+      // user_permissions y en los registros está en minúscula.
+      const email = normalizeEmail(data.user.email);
 
-        const { data: permissions, error: permError } = await supabase
-          .from('user_permissions')
-          .select('*')
-          .eq('email', emailOrGovId)
-          .single();
+      const { data: permissions, error: permError } = await supabase
+        .from('user_permissions')
+        .select('*')
+        .eq('email', email)
+        .single();
 
-        if (permError) {
-          console.error('Error fetching permissions:', permError);
-        }
-
-        setCurrentUser({
-          email: emailOrGovId,
-          isAdmin: true,
-          role: permissions?.role || 'user',
-          canAccessPlayers: permissions?.can_access_players || false,
-          canAccessViaticos: permissions?.can_access_viatico || false,
-          canAccessWidgets: permissions?.can_access_widgets || false,
-          canAccessDirigentes: permissions?.can_access_dirigentes || false,
-          canEditPlayers: permissions?.can_edit_players || false, 
-          canEditNameVisual: permissions?.editar_nombre_especial || false,
-          categoria: permissions?.categoria || [],
-          canEditTorneo: permissions?.edit_torneo || false,
-          canViewTorneo: permissions?.view_torneo || false,
-          canViewComisiones: permissions?.can_view_comisiones || false,
-          canEditComision: permissions?.can_edit_comisiones || false,
-          canAccessRopa: permissions?.can_access_ropa || false,
-          canSeeRopaWidgets: permissions?.can_see_ropa_widgets || false,
-          canViewPartidos: permissions?.can_view_partidos || false,
-          canEditPartidos: permissions?.can_edit_partidos || false,
-          canEditDirigentes: permissions?.can_edit_dirigentes || false,
-          canAccessTesorero: permissions?.can_access_tesorero || false,
-          canViewTarjetas: permissions?.can_view_tarjetas || false,
-          canAccessTareas: permissions?.can_access_tareas || false,
-          canDeleteTareas: permissions?.can_delete_tareas || false,
-        });
-
-        await loadInitialData(permissions?.role);
-        setCurrentView('dashboard');
-        // Fire-and-forget — don't block login on logging failure
-        database.logActivity('login', emailOrGovId, null, null, { role: permissions?.role || 'user' });
-      } catch (error) {
-        throw new Error('Credenciales inválidas: ' + error.message);
+      if (permError) {
+        console.error('Error fetching permissions:', permError);
       }
+
+      // Misma regla que checkSession: sin acceso no se entra a un panel vacío
+      if (!hasDashboardAccess(permissions)) {
+        await supabase.auth.signOut();
+        throw new Error('Tu usuario no tiene acceso al panel. Contactá a un administrador.');
+      }
+
+      setCurrentUser(buildCurrentUser(email, permissions));
+      await loadInitialData(permissions.role);
+      setCurrentView('dashboard');
+      // Fire-and-forget — don't block login on logging failure
+      database.logActivity('login', email, null, null, { role: permissions.role || 'user' });
     } else {
       // validate-employee devuelve solo las distribuciones e inventario del funcionario
       const { employee, distributions: myDistributions, inventory: myInventory } =
@@ -359,6 +260,62 @@ const App = () => {
     setCurrentUser(null);
     setCurrentView('login');
   };
+
+  // Al montar: links de invitación / recuperación (token en el hash) o sesión existente.
+  // Va después de checkSession y los loaders que usa.
+  useMountEffect(() => {
+    const hash = window.location.hash;
+    const hashParams = new URLSearchParams(hash.slice(1));
+    const tokenHash = hashParams.get('token_hash');
+    const isInviteFlow = hash && (hash.includes('type=invite') || hash.includes('type=signup'));
+    const isRecoveryFlow = hash && hash.includes('type=recovery') && !!tokenHash;
+
+    // Single listener — handles invite, admin-generated recovery, and standard password-recovery flows
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY' || (isInviteFlow && session)) {
+        setLoading(false);
+        setCurrentView('set-password');
+      }
+    });
+
+    if (isInviteFlow) {
+      if (tokenHash) {
+        // New flow: link has token_hash in the fragment (WhatsApp-safe).
+        // verifyOtp exchanges it for a session; onAuthStateChange handles the rest.
+        supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'invite' })
+          .then(({ error }) => {
+            if (error) {
+              // Token invalid/expired — fall through to login
+              setLoading(false);
+            }
+            // Success: onAuthStateChange fires and sets 'set-password' view
+          });
+      } else {
+        // Legacy flow: Supabase already exchanged the token and put
+        // access_token in the hash (old direct action_link behaviour).
+        supabase.auth.getSession().then(({ data: { session } }) => {
+          if (session) {
+            setCurrentView('set-password');
+          }
+          setLoading(false);
+        });
+      }
+    } else if (isRecoveryFlow) {
+      // Admin-generated recovery link (WhatsApp-safe hash-fragment approach).
+      // verifyOtp exchanges the token; onAuthStateChange PASSWORD_RECOVERY fires → 'set-password' view.
+      supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' })
+        .then(({ error }) => {
+          if (error) {
+            // Token invalid/expired — fall through to login
+            setLoading(false);
+          }
+        });
+    } else {
+      checkSession();
+    }
+
+    return () => subscription.unsubscribe();
+  });
 
   if (loading) {
     return (
