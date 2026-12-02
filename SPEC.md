@@ -85,13 +85,13 @@ The app is a **Single-Page Application (SPA)** with client-side routing.
 3. Routes to `AdminDashboard`
 4. Login requires `can_access_players = true` **or** `role = 'finanzas'` (checked in `checkSession`). A `finanzas` user skips `loadData()` and only loads `finanzasPlayers` through the `get_players_finanzas` RPC (`loadInitialData` in `App.jsx`)
 
-**Funcionario (staff) login** (gov ID + employee ID):
-1. Calls Supabase Edge Function `validate-employee`
-2. Only loads that employee's distributions and inventory items
+**Funcionario (staff) login** (gov ID + employee ID). **Off by default**: toggle `app_settings.login_funcionarios_enabled` (Configuración → Accesos públicos). Off, `LoginView` hides the Administrador/Funcionario selector (it asks `database.getPublicFeature()` on mount) and `validate-employee` rejects the call.
+1. Calls Supabase Edge Function `validate-employee` (source in `supabase/functions/validate-employee/`)
+2. The function returns `{ employee, distributions, inventory }`: only the employee's fields that `EmployeeView` uses, their distributions and the inventory items in them, read with the service role. The browser never reads `employees`, `distributions` or `inventory` as `anon`
 3. Routes to `EmployeeView`
 
-**Player login** (gov ID as credential) — route `/jugador`:
-1. Calls Supabase Edge Function `validate-player` with `gov_id`
+**Player login** (gov ID as credential) — route `/jugador`. **Off by default**: toggle `app_settings.portal_jugador_enabled` (Configuración → Accesos públicos). Off, `PublicFeatureGate` shows "Formulario no disponible", `validate-player` rejects the call and the `player_questionnaire` insert policy rejects the row.
+1. Calls Supabase Edge Function `validate-player` with `gov_id`; it returns only the player's `id` and `name`
 2. If player not found → error message
 3. If found and questionnaire already submitted → shows confirmation screen
 4. If found and not yet submitted → routes to `PlayerQuestionnaire`
@@ -207,7 +207,7 @@ The "Solicitudes" tab is visible to roles: `admin`, `ejecutivo`, `presidente`, `
 | `partido_players` | Players convoked per partido (titulares + suplentes) |
 | `partido_eventos` | Match events (goals, yellow/red cards) per partido |
 | `partido_suspension_ajustes` | Manual admin overrides of the automatic suspension for one player in one partido |
-| `app_settings` | Global key-value feature flags toggled via ConfiguracionTab |
+| `app_settings` | Global key-value feature flags toggled via ConfiguracionTab. `portal_jugador_enabled`, `formulario_publico_enabled` and `login_funcionarios_enabled` (all off by default) can be read without login only through the `public_feature_enabled(p_key)` SECURITY DEFINER RPC, which answers only for those three keys |
 | `player_injuries` | Injury log per player: tipo, severidad, dates (inicio, retorno estimado, alta) |
 | `sprints` | Weekly time-boxes for task management. `fecha_inicio` has a UNIQUE constraint — upsert-safe. |
 | `tareas` | Tasks for the Tareas module (see §6 Tareas). FK `sprint_id → sprints.id ON DELETE SET NULL`. |
@@ -316,6 +316,17 @@ Migration `20261006_add_finanzas_role.sql`. The `finanzas` role never reads tabl
 - `get_player_history_finanzas(p_player_id)`: same guard. Returns the `viatico`/`complemento`/`contrato` and `cuenta_*` entries of `player_history` without `changed_by`.
 - `database.getPlayersFinanzas()` / `database.getPlayerHistoryFinanzas(id)` wrap the RPCs.
 
+### Anonymous access (`anon` role)
+
+Migration `20261202_seguridad_accesos_publicos.sql`. The anon key ships in the bundle, so anything `anon` can read is public:
+
+- `anon` cannot read any row. `employees`, `distributions`, `inventory` and `activity_log` used to be readable (the funcionario credentials, cédula + id, were in `employees`); the migration revokes every privilege of `anon` on them, and the funcionario login now gets its data from `validate-employee`. Checked on 2026-12-02 by querying every table the app uses with the anon key: no rows.
+- The only `anon` writes are the inserts of `/jugador` (`player_questionnaire`, policy `portal_jugador_insert`) and `/formulario` (`player_responses`, policy `formulario_publico_insert`), and both require their toggle through `public_feature_enabled()`. `anon` has no SELECT/UPDATE/DELETE on those two tables.
+- The `player-documents` bucket and the `player_documents` table only accept `authenticated` writes, so the document uploads of the `/jugador` questionnaire (`database.uploadDocument` as `anon`) fail. Known and accepted while the portal is off; if it is used again, the submission should go through an Edge Function.
+- Turning any of the three public toggles on or off is logged in Actividad as `acceso_publico` (`{ clave, habilitado }`).
+- `anon` can call `public_feature_enabled(p_key)` and the Edge Functions that validate their own access.
+- **No new table may grant anything to `anon`** (see CLAUDE.md).
+
 ### Storage
 
 Bucket: `player-documents` (private)
@@ -395,7 +406,7 @@ App settings (`app_settings` table) are loaded at login into `appSettings` globa
 | [EstadisticasTab.jsx](src/components/EstadisticasTab.jsx) | Player/match statistics; sub-tabs: General, Goleadores, Tarjetas, Minutos, Por Rival, Por Cancha, Gráficos, Árbitros; top-scorer podium; filterable by category and phase. Player rows come from `getEstadisticasJugadores` (`playerStats.js`, see *Minutos* below): **PJ is matches actually played** (titular, or suplente who came in), with **Sin jugar** (convocado who didn't come in) apart; the Conv YY columns still count every convocatoria. General adds Sin jugar, Min and % Min; Goleadores adds Min, Min/Gol and G/90; Tarjetas adds Min. The **Minutos** sub-tab shows a rotation card per visible category (`getRotacion`: partidos with minutes, players used, how many played more than 50% of the minutes, substitutions per partido, average minute of the first substitution, and the player with most minutes) and a sortable table (PJ, Completos, Reemplazado with average exit minute, Ingresos with average entry minute, Sin jugar, Min, % Min). Below the player sub-tabs a note counts partidos with a lineup but no substitutions loaded (no `duracion`), which add no minutes. Sorting puts rows without a value (e.g. Min/Gol with no goals) last in either direction. **Por Rival** (`PorRivalView.jsx`) shows one collapsible row per rival, in fixture order (N° de jornada) by default and sortable by Rival, PJ, Apertura, Clausura or Total: escudo, PJ, G-E-P and CAP's points over the possible ones (3 per win, 1 per draw, every category added up) for Apertura, Clausura and the total, with a totals row at the end. Points are colored by the share of possible points, with the same thresholds as the Pts column in Partidos (green above 10/15, red below 7/15, so 10/15 is neutral-to-good while 10/30 is red). Expanding a rival shows a category × jornada grid (Apertura and Clausura side by side) with escenario, score, goal scorers and points per category; on mobile, rivals are cards and the detail stacks one block per jornada. Only partidos with a score count, `Semifinal` / `Final` jornadas appear in the detail but add no points, and the sub-tab has the category filter only (no phase filter). Gráficos sub-tab renders GoalTrendChart, CardDistributionChart, AgeCurveChart, and RivalPerformanceChart. Árbitros sub-tab shows ArbitroPerformanceChart and ArbitroStatsTable (PJ, G, E, P with rival names, cards, effectiveness %); clicking the PJ count for a referee opens a modal listing every match they officiated (rival, fecha, número de jornada, torneo, categoría, escenario, color-coded result badge, card counts), sorted newest first. |
 | [TareasTab.jsx](src/components/TareasTab.jsx) | Task management (see §6 Tareas). Kanban and list views. Sprint management panel (create, rollover). Toolbar filters: sprint selector, assignee dropdown (shows only people with tasks in the selected sprint), and free-text search. Requires `can_access_tareas`. |
 | [TarjetasTab.jsx](src/components/TarjetasTab.jsx) | Accumulated yellow and red cards per player for the current calendar year, grouped by match category. Category filter (URL param `t_cat`). SUSPENDIDO badge when a player has a red card in the last jornada or crosses a yellow card milestone (every 5th). Excel export with one sheet per category. Requires `can_view_tarjetas` permission. Rows sorted by priority: red card + suspended first, yellow card + suspended second, red card not suspended third, yellow card not suspended last; within each group sorted by card count descending. |
-| [ConfiguracionTab.jsx](src/components/ConfiguracionTab.jsx) | Admin-only toggle switches to enable/disable feature tabs; writes to `app_settings` via `database.updateAppSetting()`. Includes a **Congelar Viáticos** toggle — when enabled, all viatico/complemento/contrato fields are disabled app-wide, solicitud creation is blocked, and approve/reject actions in ChangeRequestsTab are hidden. A configurable contact name (stored in `app_settings`) is shown in freeze banners. Also renders `UserManagementSection` for inviting and managing admin users. |
+| [ConfiguracionTab.jsx](src/components/ConfiguracionTab.jsx) | Admin-only toggle switches to enable/disable feature tabs; writes to `app_settings` via `database.updateAppSetting()`. Includes a **Congelar Viáticos** toggle — when enabled, all viatico/complemento/contrato fields are disabled app-wide, solicitud creation is blocked, and approve/reject actions in ChangeRequestsTab are hidden. A configurable contact name (stored in `app_settings`) is shown in freeze banners. A **Accesos públicos** card toggles `/jugador`, `/formulario` and the funcionario login (all off by default; see §3). Also renders `UserManagementSection` for inviting and managing admin users. |
 | [ActivityLogTab.jsx](src/components/ActivityLogTab.jsx) | Admin-only audit timeline (see §6 Activity Log). Merges `activity_log`, `player_history` and resolved change requests, with type/user/date filters and a "Cargar más" button. |
 | [UserManagementSection.jsx](src/components/UserManagementSection.jsx) | Collapsible section inside ConfiguracionTab. Displays a table of all `user_permissions` rows (email, role badge, permission count, category restrictions). Provides invite, edit-permissions, and delete actions. After a successful invite the admin sees a modal with a copyable invite link. |
 | [SetPassword.jsx](src/components/SetPassword.jsx) | Full-page password setup form shown after an invite or password-recovery link is opened. Validates minimum 6 characters and confirmation match; calls `supabase.auth.updateUser({ password })`. Styled with the black/yellow CAP theme. |
@@ -586,7 +597,7 @@ Only **1 pending request per player** is allowed at a time:
 
 ### Public Player Registration Form
 
-- Route: `/formulario` (no authentication required)
+- Route: `/formulario` (no authentication required). **Off by default**: toggle `app_settings.formulario_publico_enabled` (Configuración → Accesos públicos). Off, `PublicFeatureGate` shows "Formulario no disponible" and the `player_responses` insert policy for `anon` rejects the row
 - Fields: full name, date of birth, email, category, representative name, department
 - Supported categories: 3era, 4ta, 5ta, S16, 6ta, 7ma, Sub13
 - Departments: all 19 Uruguayan departments + Argentina, Brasil, Colombia, España, Venezuela
@@ -608,7 +619,7 @@ Allows temporarily changing a player's `complemento` for a specific date range w
 
 Players have a `ficha_medica_hasta` (date) column that records when their SND sports medical license expires.
 
-- **`database.checkFichaMedica(cedula, tipoDocumento)`** — calls the `check-ficha-medica` Supabase Edge Function (proxy to SND). Returns a `fichas` array of license records, each with `deporte` and `hasta` (DD/MM/YYYY).
+- **`database.checkFichaMedica(cedula, tipoDocumento)`** — calls the `check-ficha-medica` Supabase Edge Function (proxy to SND). **Admin only**: the function checks the caller's session and role (`requireRole` in `_shared/auth.ts`), and the check buttons in FichaMedicaWidget and PlayersTab (individual and bulk) are only rendered for admins; other roles still see the widget. Returns a `fichas` array of license records, each with `deporte` and `hasta` (DD/MM/YYYY).
 - The app always filters for an **exact FÚTBOL match**: `['FÚTBOL', 'FUTBOL'].includes(f.deporte.toUpperCase())` — no fallback to other sports.
 - **`database.saveFichaMedicaHasta(playerId, hastaStr, currentUserEmail)`** — converts `hastaStr` from DD/MM/YYYY to YYYY-MM-DD and writes it to `players.ficha_medica_hasta`. Before writing, it fetches the existing value; if the new date differs, it inserts a `player_history` audit record showing the old → new date. If the value is unchanged, no history record is created.
 - When SND returns the same date already saved, FichaMedicaWidget shows "Sin cambios en SND: vence DD/MM/YYYY" in amber (instead of the green success message) and nothing is written. The bulk refresh results group these players under "Sin Cambios".
@@ -988,7 +999,7 @@ Admin-only **Actividad** tab (`ActivityLogTab`) showing a single timeline built 
 
 | Source | Event types |
 |--------|-------------|
-| `activity_log` | `login` (App.jsx, on admin login), `permission_change` (`database.updateUserPermissions`), `bulk_approve` / `bulk_reject` (ChangeRequestsTab), `import_cuentas_viatico` (PlayersTabViatico, after a Google Form import), `import_planilla_comet` (PartidoDetailView, when a partido saved from a COMET import; the bulk import adds `masivo: true` and `archivo`, the automatic load also adds `automatico: true`, and the historical import adds `historico: true`), `ajuste_suspension` (PartidoDetailView, manual suspension adjustment), `ficha_medica_auto` (`refresh-fichas-medicas` Edge Function, nightly SND check: counts plus the detail per player), `telegram_envio` (`send-telegram`), `telegram_resumen` (`weekly-digest`), `telegram_parte_auto` (`parte-semanal`), `telegram_fichas_cambios` (`fichas-cambios`), `player_photo_uploaded` / `player_photo_removed` (`database.uploadPlayerPhoto` / `removePlayerPhoto`), `telegram_consulta` / `telegram_vinculo` / `telegram_pregunta` (`telegram-bot`) |
+| `activity_log` | `login` (App.jsx, on admin login), `permission_change` (`database.updateUserPermissions`), `bulk_approve` / `bulk_reject` (ChangeRequestsTab), `import_cuentas_viatico` (PlayersTabViatico, after a Google Form import), `import_planilla_comet` (PartidoDetailView, when a partido saved from a COMET import; the bulk import adds `masivo: true` and `archivo`, the automatic load also adds `automatico: true`, and the historical import adds `historico: true`), `ajuste_suspension` (PartidoDetailView, manual suspension adjustment), `ficha_medica_auto` (`refresh-fichas-medicas` Edge Function, nightly SND check: counts plus the detail per player), `telegram_envio` (`send-telegram`), `telegram_resumen` (`weekly-digest`), `telegram_parte_auto` (`parte-semanal`), `telegram_fichas_cambios` (`fichas-cambios`), `player_photo_uploaded` / `player_photo_removed` (`database.uploadPlayerPhoto` / `removePlayerPhoto`), `acceso_publico` (ConfiguracionTab, when a public-access toggle changes), `telegram_consulta` / `telegram_vinculo` / `telegram_pregunta` (`telegram-bot`) |
 | `player_history` | `field_change` — audited player field changes (see §4 Audit-Tracked Player Fields) |
 | `player_change_requests` (status ≠ `pending`) | `approved` / `rejected` solicitudes, with the new viático/complemento/contrato values |
 
@@ -1036,9 +1047,12 @@ Full CRUD for admin-level users managed from `ConfiguracionTab`. See [Admin User
 |----------|-------------|
 | `invite-user` | Verifies caller is admin, calls `auth.admin.generateLink({ type: 'invite' })`, upserts `user_permissions`, returns `invite_link` |
 | `reset-password-link` | Verifies caller is admin, calls `auth.admin.generateLink({ type: 'recovery' })`, returns a hash-fragment `reset_link` (24h expiry) — does not send an email |
-| `validate-employee` | Validates funcionario credentials and returns the employee record |
-| `validate-player` | Looks up player by `gov_id`, returns player record + `already_submitted` flag (checks `player_questionnaire` table). Deployed with `--no-verify-jwt`. |
-| `check-ficha-medica` | Proxies to SND API to retrieve sports medical license records by document number |
+| `validate-employee` | Validates funcionario credentials and returns `{ employee, distributions, inventory }`. Rejects the call when `login_funcionarios_enabled` is off |
+| `validate-player` | Looks up player by `gov_id`, returns `{ id, name }` + `already_submitted` flag (checks `player_questionnaire` table). Rejects the call when `portal_jugador_enabled` is off. Deployed with `--no-verify-jwt`. |
+| `check-ficha-medica` | Proxies to SND API to retrieve sports medical license records by document number. Admin only (`requireRole`) |
+| `send-telegram`, `weekly-digest`, `parte-semanal`, `fichas-cambios`, `refresh-fichas-medicas`, `telegram-bot` | See §6 Telegram and Ficha Médica SND Integration |
+
+`_shared/auth.ts` holds `requireRole(req, roles)` (validates the session with `auth.getUser()` and the role in `user_permissions`; the anon key is also a valid JWT, so the gateway's JWT check alone does not prove there is a logged-in user) and `publicFeatureEnabled(admin, key)`. Used by `check-ficha-medica`, `send-telegram`, `validate-employee` and `validate-player`.
 
 ### Campeonato Juvenil — Partidos Module
 

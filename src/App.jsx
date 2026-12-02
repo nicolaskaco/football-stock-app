@@ -13,6 +13,7 @@ import { supabase } from './supabaseClient';
 import { olvidarFotosGuardadas } from './utils/playerPhotos';
 import { ToastProvider } from './context/ToastContext';
 import { Toast } from './components/Toast';
+import { PublicFeatureGate } from './components/PublicFeatureGate';
 
 const HeaderComponent = () => (
   <div className="bg-black text-yellow-400 p-4 text-center">
@@ -336,29 +337,17 @@ const App = () => {
         throw new Error('Credenciales inválidas: ' + error.message);
       }
     } else {
-      try {
-        const employee = await database.validateEmployee(emailOrGovId, password);
+      // validate-employee devuelve solo las distribuciones e inventario del funcionario
+      const { employee, distributions: myDistributions, inventory: myInventory } =
+        await database.validateEmployee(emailOrGovId.trim(), password.trim());
 
-        if (employee) {
-          // Only load inventory and employee's own distributions
-          const [myDistributions, myInventory] = await Promise.all([
-            database.getEmployeeDistributions(employee.id),
-            database.getEmployeeInventory(employee.id)
-          ]);
+      setDistributions(myDistributions || []);
+      setInventory(myInventory || []);
+      setEmployees([]);  // Don't load employee list
+      setPlayers([]);    // Don't load players
 
-          setDistributions(myDistributions);  // Only their distributions
-          setInventory(myInventory);
-          setEmployees([]);  // Don't load employee list
-          setPlayers([]);    // Don't load players
-
-          setCurrentUser({ ...employee, isAdmin: false });
-          setCurrentView('employee-view');
-        } else {
-          throw new Error('Credenciales inválidas. Verifique su cédula y número de funcionario.');
-        }
-      } catch (error) {
-        throw error;
-      }
+      setCurrentUser({ ...employee, isAdmin: false });
+      setCurrentView('employee-view');
     }
   };
 
@@ -387,11 +376,15 @@ const App = () => {
       <Toast />
     <BrowserRouter>
       <Routes>
-        {/* Public form route - no header/footer */}
-        <Route path="/formulario" element={<PlayerFormPublic />} />
+        {/* Public form route - no header/footer. Toggle: Configuración → Accesos públicos */}
+        <Route path="/formulario" element={
+          <PublicFeatureGate featureKey="formulario_publico_enabled"><PlayerFormPublic /></PublicFeatureGate>
+        } />
 
-        {/* Player self-service questionnaire - standalone, no header/footer */}
-        <Route path="/jugador" element={<PlayerPortal />} />
+        {/* Player self-service questionnaire - standalone, no header/footer. Toggle: Configuración → Accesos públicos */}
+        <Route path="/jugador" element={
+          <PublicFeatureGate featureKey="portal_jugador_enabled"><PlayerPortal /></PublicFeatureGate>
+        } />
         
         {/* Main app routes - with header/footer */}
         <Route path="/*" element={

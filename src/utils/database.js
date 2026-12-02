@@ -4,6 +4,18 @@ import { parseDOB, formatDate, fechaPartidoDefaultEnJornada } from './dateUtils'
 import { armarPartidosJornada } from './jornadas';
 import { PLAYER_PHOTO_URL_VIGENCIA_S } from './playerPhotos';
 
+// Llama a una Edge Function. En respuestas 4xx/5xx supabase-js solo da un mensaje genérico:
+// el mensaje útil viene en el body de la función ({ error }), así que se lee de ahí.
+const invokeFunction = async (name, body) => {
+  const { data, error } = await supabase.functions.invoke(name, { body });
+  if (error) {
+    const detalle = await error.context?.json?.().catch(() => null);
+    throw new Error(detalle?.error || error.message);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+};
+
 // Player fields whose changes are written to player_history
 const TRACKED_PLAYER_FIELDS = ['contrato', 'viatico', 'complemento', 'vianda', 'casita', ...CUENTA_VIATICO_FIELDS];
 
@@ -73,36 +85,6 @@ export const database = {
     return data;
   },
 
-  async getEmployeeInventory(employeeId) {
-    const { data, error } = await supabase
-      .from('distributions')
-      .select(`
-        item_id,
-        inventory:item_id (
-          id,
-          name,
-          category,
-          size,
-          quantity,
-          min_stock,
-          created_at
-        )
-      `)
-      .eq('employee_id', employeeId);
-    
-    if (error) throw error;
-    
-    // Extract unique inventory items (avoid duplicates if employee has multiple distributions of same item)
-    const inventoryMap = new Map();
-    data.forEach(dist => {
-      if (dist.inventory && !inventoryMap.has(dist.inventory.id)) {
-        inventoryMap.set(dist.inventory.id, dist.inventory);
-      }
-    });
-    
-    return Array.from(inventoryMap.values());
-  },
-
   async addInventoryItem(item) {
     const { data, error } = await supabase
       .from('inventory')
@@ -152,18 +134,6 @@ export const database = {
     const { data, error } = await supabase
       .from('distributions')
       .select('*')
-      .order('created_at', { ascending: false });
-    
-    if (error) throw error;
-    return data;
-  },
-
-  // Add these new functions for employee view
-  async getEmployeeDistributions(employeeId) {
-    const { data, error } = await supabase
-      .from('distributions')
-      .select('*')
-      .eq('employee_id', employeeId)
       .order('created_at', { ascending: false });
     
     if (error) throw error;
@@ -341,24 +311,13 @@ export const database = {
       'Otro': 3,
     };
     const idtipodocumento = tipoMap[tipoDocumento] ?? 1;
-    const { data, error } = await supabase.functions.invoke('check-ficha-medica', {
-      body: { documento, idtipodocumento },
-    });
-    if (error) throw error;
-    return data;
+    return invokeFunction('check-ficha-medica', { documento, idtipodocumento });
   },
 
   // Manda un mensaje (parse_mode HTML de Telegram) al grupo del club vía la Edge Function
   // send-telegram. Solo admin, ejecutivo, presidente y presidente_categoria.
   async sendTelegram(html) {
-    const { data, error } = await supabase.functions.invoke('send-telegram', { body: { html } });
-    if (error) {
-      // En respuestas 4xx/5xx el mensaje útil viene en el body de la función
-      const detalle = await error.context?.json?.().catch(() => null);
-      throw new Error(detalle?.error || error.message);
-    }
-    if (data?.error) throw new Error(data.error);
-    return data;
+    return invokeFunction('send-telegram', { html });
   },
 
   // Bot de consultas por Telegram: estado de la vinculación del usuario logueado
@@ -418,29 +377,24 @@ export const database = {
     }
   },
 
-  // Validate employee credentials via Edge Function
-  //https://czboublvkbkvtbkmkqmx.supabase.co/functions/v1/validate-employee
+  // Login de funcionarios vía la Edge Function validate-employee (con el toggle
+  // login_funcionarios_enabled). Devuelve { employee, distributions, inventory }: el
+  // navegador no lee esas tablas porque anon no tiene acceso.
   async validateEmployee(govId, employeeId) {
-    const { data, error } = await supabase.functions.invoke('validate-employee', {
-      body: { gov_id: govId, employee_id: employeeId }
-    });
-
-    if (error) throw error;
-    if (data.error) throw new Error(data.error);
-
-    return data.employee;
+    return invokeFunction('validate-employee', { gov_id: govId, employee_id: employeeId });
   },
 
-  // Validate player credentials via Edge Function (gov_id as credential)
+  // Login del portal /jugador (cédula como credencial). Devuelve { player, already_submitted }
   async validatePlayer(govId) {
-    const { data, error } = await supabase.functions.invoke('validate-player', {
-      body: { gov_id: govId }
-    });
+    return invokeFunction('validate-player', { gov_id: govId });
+  },
 
+  // Toggles de los accesos públicos (portal_jugador_enabled, formulario_publico_enabled,
+  // login_funcionarios_enabled). Lo puede llamar anon: el RPC solo responde por esas claves.
+  async getPublicFeature(key) {
+    const { data, error } = await supabase.rpc('public_feature_enabled', { p_key: key });
     if (error) throw error;
-    if (data.error) throw new Error(data.error);
-
-    return data; // { player, already_submitted }
+    return data === true;
   },
 
   // Submit the player questionnaire (one-time)

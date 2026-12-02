@@ -1,5 +1,9 @@
+// Login del portal /jugador (cédula como única credencial). Respeta el toggle
+// app_settings.portal_jugador_enabled (apagado por defecto) y devuelve solo id y nombre.
+
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
+import { publicFeatureEnabled } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -19,23 +23,27 @@ serve(async (req) => {
   }
 
   try {
-    const { gov_id } = await req.json();
-
-    if (!gov_id) {
-      return ok({ error: "Cédula requerida." });
-    }
-
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
     // Use service-role client — bypasses RLS so we can look up any player
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
+    if (!(await publicFeatureEnabled(adminClient, "portal_jugador_enabled"))) {
+      return ok({ error: "El formulario no está disponible." });
+    }
+
+    const { gov_id } = await req.json();
+
+    if (typeof gov_id !== "string" || !gov_id.trim()) {
+      return ok({ error: "Cédula requerida." });
+    }
+
     // Look up the player by gov_id (cedula is the credential)
     const { data: players, error: playerError } = await adminClient
       .from("players")
-      .select("id, name, gov_id, date_of_birth, hide_player")
-      .eq("gov_id", gov_id)
+      .select("id, name")
+      .eq("gov_id", gov_id.trim())
       .eq("hide_player", false)
       .limit(1);
 
@@ -64,12 +72,11 @@ serve(async (req) => {
       player: {
         id: player.id,
         name: player.name,
-        gov_id: player.gov_id,
-        date_of_birth: player.date_of_birth,
       },
       already_submitted: existing !== null,
     });
   } catch (err) {
-    return ok({ error: "Error inesperado: " + String(err) });
+    console.error("validate-player:", err);
+    return ok({ error: "Error inesperado. Probá de nuevo más tarde." });
   }
 });

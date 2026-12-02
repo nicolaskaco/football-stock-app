@@ -459,6 +459,7 @@ export const AdminDashboard = ({
           <ConfiguracionTab
             appSettings={appSettings}
             onDataChange={onDataChange}
+            currentUser={currentUser}
           />
         )}
         {activeTab === 'activity_log' && isAdmin && (

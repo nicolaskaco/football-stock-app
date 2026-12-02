@@ -121,6 +121,16 @@ function normaliseActivityLog(rows) {
         detail = `${n} ficha${n !== 1 ? 's' : ''} avisada${n !== 1 ? 's' : ''} al grupo`;
         break;
       }
+      case 'acceso_publico': {
+        const nombres = {
+          portal_jugador_enabled: 'Portal del jugador (/jugador)',
+          formulario_publico_enabled: 'Formulario público (/formulario)',
+          login_funcionarios_enabled: 'Login de funcionarios',
+        };
+        label = r.details?.habilitado ? 'Acceso público habilitado' : 'Acceso público deshabilitado';
+        detail = nombres[r.details?.clave] || r.details?.clave || '';
+        break;
+      }
       case 'telegram_parte_auto':
         label = 'Parte semanal enviado a Telegram';
         detail = r.details?.hay_jornada === false ? 'Sin próxima jornada: avisó que no hay siguiente partido' : '';
@@ -185,6 +195,7 @@ const BADGE = {
   approved:          'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
   rejected:          'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
   permission_change: 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
+  acceso_publico:    'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
   bulk_approve:      'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
   bulk_reject:       'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
   import_cuentas_viatico: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300',
@@ -208,6 +219,7 @@ const TYPE_LABELS = {
   approved:          'Solicitud aprobada',
   rejected:          'Solicitud rechazada',
   permission_change: 'Permiso cambiado',
+  acceso_publico:    'Acceso público',
   bulk_approve:      'Op. masiva: aprobación',
   bulk_reject:       'Op. masiva: rechazo',
   import_cuentas_viatico: 'Importación de cuentas',
@@ -235,7 +247,7 @@ const FILTER_GROUPS = [
   { key: 'photos',      label: 'Fotos de jugador',    types: ['player_photo_uploaded', 'player_photo_removed'] },
   { key: 'requests',    label: 'Solicitudes',         types: ['approved', 'rejected'] },
   { key: 'bulk',        label: 'Operaciones masivas', types: ['bulk_approve', 'bulk_reject'] },
-  { key: 'permissions', label: 'Permisos',            types: ['permission_change'] },
+  { key: 'permissions', label: 'Permisos',            types: ['permission_change', 'acceso_publico'] },
   { key: 'imports',     label: 'Importaciones',       types: ['import_cuentas_viatico', 'import_planilla_comet'] },
   { key: 'suspension',  label: 'Suspensiones',        types: ['ajuste_suspension'] },
   { key: 'fichas',      label: 'Fichas SND',          types: ['ficha_medica_auto'] },
