@@ -108,7 +108,10 @@ const AnoMinInput = ({ categoria, value, loading, onSave }) => {
   );
 };
 
-export const ConfiguracionTab = ({ appSettings = {}, onDataChange }) => {
+// Toggles que abren o cierran accesos sin login: sus cambios quedan en Actividad
+const ACCESOS_PUBLICOS = ['portal_jugador_enabled', 'formulario_publico_enabled', 'login_funcionarios_enabled'];
+
+export const ConfiguracionTab = ({ appSettings = {}, onDataChange, currentUser }) => {
   const { execute, loading } = useMutation();
 
   const s = (key) => appSettings[key] === 'true';
@@ -117,6 +120,9 @@ export const ConfiguracionTab = ({ appSettings = {}, onDataChange }) => {
     execute(
       async () => {
         await database.updateAppSetting(key, !currentValue);
+        if (ACCESOS_PUBLICOS.includes(key)) {
+          database.logActivity('acceso_publico', currentUser?.email || null, 'app_settings', null, { clave: key, habilitado: !currentValue });
+        }
         await onDataChange('appSettings');
       },
       'Error al guardar la configuración',
@@ -231,6 +237,36 @@ export const ConfiguracionTab = ({ appSettings = {}, onDataChange }) => {
           onToggle={() => handleToggle('jugadores_fotos_enabled', s('jugadores_fotos_enabled'))}
           loading={loading}
         />
+      </div>
+
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow divide-y divide-gray-100 dark:divide-gray-700 px-6">
+        <p className="pt-4 pb-2 font-medium text-gray-900 dark:text-gray-100">Accesos públicos (sin login)</p>
+        {[
+          {
+            key: 'portal_jugador_enabled',
+            label: 'Portal del jugador (/jugador)',
+            description: 'El jugador entra con su cédula y completa el cuestionario una sola vez. Apagado, la página muestra "no disponible" y la base rechaza los envíos.',
+          },
+          {
+            key: 'formulario_publico_enabled',
+            label: 'Formulario público de registro (/formulario)',
+            description: 'Formulario abierto para registrar interesados. Apagado, la página muestra "no disponible" y la base rechaza los envíos.',
+          },
+          {
+            key: 'login_funcionarios_enabled',
+            label: 'Login de funcionarios',
+            description: 'Muestra la opción "Funcionario" en el login (cédula + número de funcionario) para ver la ropa entregada. Apagado, se oculta y la función de login la rechaza.',
+          },
+        ].map(({ key, label, description }) => (
+          <SettingToggle
+            key={key}
+            label={label}
+            description={description}
+            enabled={s(key)}
+            onToggle={() => handleToggle(key, s(key))}
+            loading={loading}
+          />
+        ))}
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow divide-y divide-gray-100 dark:divide-gray-700 px-6">

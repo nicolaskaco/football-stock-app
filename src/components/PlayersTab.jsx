@@ -834,16 +834,18 @@ export const PlayersTab = ({ players = [], injuries = [], jornadas = [], setShow
             <History className={icon} />
           </button>
         )}
-        <button
-          onClick={() => handleCheckFichaMedica(player)}
-          disabled={fichaMedicaLoading === player.id}
-          className={`text-teal-600 hover:text-teal-800 disabled:opacity-40 ${pad}`}
-          title="Consultar carné deportista (SND)"
-        >
-          {fichaMedicaLoading === player.id
-            ? <span className={`${icon} block animate-spin rounded-full border-2 border-teal-600 border-t-transparent`} />
-            : <Stethoscope className={icon} />}
-        </button>
+        {isAdmin && (
+          <button
+            onClick={() => handleCheckFichaMedica(player)}
+            disabled={fichaMedicaLoading === player.id}
+            className={`text-teal-600 hover:text-teal-800 disabled:opacity-40 ${pad}`}
+            title="Consultar carné deportista (SND)"
+          >
+            {fichaMedicaLoading === player.id
+              ? <span className={`${icon} block animate-spin rounded-full border-2 border-teal-600 border-t-transparent`} />
+              : <Stethoscope className={icon} />}
+          </button>
+        )}
         {isAdmin && (
           <button
             onClick={() => openInjuryModal(player)}
@@ -909,7 +911,7 @@ export const PlayersTab = ({ players = [], injuries = [], jornadas = [], setShow
               <span className="hidden sm:inline">Comparar</span> ({selectedPlayers.length})
             </button>
           )}
-          {selectedPlayers.length >= 2 && (
+          {isAdmin && selectedPlayers.length >= 2 && (
             <button
               onClick={handleBulkFichaMedica}
               disabled={!!bulkFichaProgress}

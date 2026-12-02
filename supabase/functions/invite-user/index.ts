@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -40,7 +40,7 @@ serve(async (req) => {
     } = await callerClient.auth.getUser();
 
     if (callerError || !caller) {
-      return ok({ error: "Sesión inválida. Volvé a iniciar sesión. (" + (callerError?.message || "no user") + ")" });
+      return ok({ error: "Sesión inválida. Volvé a iniciar sesión." });
     }
 
     // Admin-only client (bypasses RLS)
@@ -50,11 +50,11 @@ serve(async (req) => {
     const { data: callerPerms, error: permError } = await adminClient
       .from("user_permissions")
       .select("role")
-      .eq("email", caller.email)
+      .eq("email", caller.email?.toLowerCase())
       .single();
 
     if (permError || callerPerms?.role !== "admin") {
-      return ok({ error: "Solo administradores pueden invitar usuarios (tu email: " + caller.email + ", rol: " + (callerPerms?.role || "sin permisos") + ")" });
+      return ok({ error: "Solo administradores pueden invitar usuarios." });
     }
 
     // ── Parse request body ───────────────────────────────────

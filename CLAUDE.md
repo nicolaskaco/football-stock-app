@@ -6,8 +6,8 @@ Internal management app for Club Atletico Peñarol (CAP) formative divisions. Tr
 
 Three kinds of users:
 - **Admin-dashboard users**: Supabase Auth (email + password). What they see is controlled by the `user_permissions` row that matches their email.
-- **Funcionarios**: custom login (cédula + employee number) through the `validate-employee` Edge Function. They get a limited, read-only `EmployeeView` of their own distributions.
-- **Players**: the public `/jugador` portal (login by cédula through `validate-player`) for a one-time questionnaire, plus the public `/formulario` form.
+- **Funcionarios**: custom login (cédula + employee number) through the `validate-employee` Edge Function, which also returns their distributions. They get a limited, read-only `EmployeeView`. Off by default (`login_funcionarios_enabled` in Configuración → Accesos públicos).
+- **Players**: the public `/jugador` portal (login by cédula through `validate-player`) for a one-time questionnaire, plus the public `/formulario` form. Both are off by default (`portal_jugador_enabled`, `formulario_publico_enabled`).
 
 Authoritative spec: [SPEC.md](SPEC.md) covers all roles, the DB schema, permissions and features. Read the relevant section before changing behavior.
 
@@ -70,7 +70,7 @@ Environment: copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` / `
 | [src/context/](src/context/) | `ToastContext` (`useToast().showToast(msg, type)`) and `DarkModeContext`. These are UI-only contexts; entity data does **not** go here |
 | [src/hooks/](src/hooks/) | `useMutation`, `useMountEffect`, `useFormDirty`, `useTableSort`, `useDebouncedSearch`, `useAlertModal`, `useChartPalette` |
 | [supabase/migrations/](supabase/migrations/) | SQL migrations (only recent ones are in the repo; the base schema is described in SPEC.md) |
-| [supabase/functions/](supabase/functions/) | Edge Functions: `validate-player`, `invite-user`, `reset-password-link`, `check-ficha-medica`, `refresh-fichas-medicas` (nightly, via `pg_cron`), `send-telegram` (app → club Telegram group), `weekly-digest` (Monday summary to Telegram, via `pg_cron`) and `telegram-bot` (webhook that answers queries from linked users in private chats). Shared Deno code lives in `_shared/`. `validate-employee` is deployed but its source is **not** in the repo |
+| [supabase/functions/](supabase/functions/) | Edge Functions: `validate-employee`, `validate-player`, `invite-user`, `reset-password-link`, `check-ficha-medica` (admin only), `refresh-fichas-medicas` (nightly, via `pg_cron`), `send-telegram` (app → club Telegram group), `weekly-digest` (Monday summary), `parte-semanal` (Wednesday parte), `fichas-cambios` (daily ficha changes), all three via `pg_cron`, and `telegram-bot` (webhook that answers queries from linked users in private chats). Shared Deno code lives in `_shared/` (`auth.ts` has `requireRole` for functions called from the app) |
 | [.claude/docs/](.claude/docs/) | `architectural_patterns.md` and `feature_backlog.md` (mark items done with the PR number and date) |
 | [.claude/agents/](.claude/agents/) | `revisor`, the read-only subagent that reviews a branch before its PR |
 | [.githooks/](.githooks/) | Git hooks that block commits and pushes to `main` |
@@ -139,6 +139,8 @@ create policy deny_finanzas on public.your_new_table as restrictive for all to a
   using (not (select public.current_user_is_finanzas()))
   with check (not (select public.current_user_is_finanzas()));
 ```
+
+**Never grant anything to `anon`** on a new table (no `anon` in the grant lines, no policies `to anon` or `to public`). The anon key is public, so whatever `anon` can read, anyone can. Public pages go through an Edge Function or a toggle-gated policy (see SPEC.md, "Anonymous access").
 
 Without the grant lines, supabase-js returns a `42501` error when it queries the new table. Tables created before October 30, 2026 are not affected. Name migration files `YYYYMMDD_description.sql`.
 
