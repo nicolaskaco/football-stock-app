@@ -6,7 +6,7 @@ import { AlertModal } from './AlertModal';
 import { formatDate, formatDateLong, todayISO } from '../utils/dateUtils';
 import { CATEGORIAS_PARTIDO } from '../utils/constants';
 import { resolveMarcador } from '../utils/playerStats';
-import { faseLabel, ordenFase } from '../utils/jornadas';
+import { compararJornadas, faseLabel } from '../utils/jornadas';
 import { useAlertModal } from '../hooks/useAlertModal';
 import { RivalBadge } from './ui/RivalBadge';
 
@@ -43,14 +43,7 @@ export const TorneoDetailView = ({ torneo }) => {
   const getPartidoForCategoria = (jornada, categoria) =>
     (jornada.partidos || []).find((p) => p.categoria === categoria) || null;
 
-  const sortedJornadas = [...(torneo.jornadas || [])].sort((a, b) => {
-    const faseA = ordenFase(a.fase);
-    const faseB = ordenFase(b.fase);
-    if (faseA !== faseB) return faseA - faseB;
-    const numA = parseInt(a.numero_jornada) || 99;
-    const numB = parseInt(b.numero_jornada) || 99;
-    return numA - numB;
-  });
+  const sortedJornadas = [...(torneo.jornadas || [])].sort(compararJornadas);
 
   const getDuration = (startDate, endDate) => {
     if (!startDate || !endDate) return '-';

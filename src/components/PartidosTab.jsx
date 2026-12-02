@@ -9,10 +9,10 @@ import { database } from '../utils/database';
 import { useMutation } from '../hooks/useMutation';
 import { ConfirmModal } from './ConfirmModal';
 import { formatDate, fechaPartido, fechaPartidoDefaultEnJornada } from '../utils/dateUtils';
-import { CATEGORIAS_PARTIDO, FASES_CAMPEONATO, NUMEROS_JORNADA, ROLES_TELEGRAM } from '../utils/constants';
+import { CATEGORIAS_PARTIDO, FASES_CAMPEONATO, ROLES_TELEGRAM } from '../utils/constants';
 import { resolveMarcador } from '../utils/playerStats';
 import { escenarioBadgeClass } from './ui/escenario';
-import { faseLabel, ordenFase } from '../utils/jornadas';
+import { compararJornadas, faseLabel } from '../utils/jornadas';
 import { buildParteDisponibilidad, parteComoTexto } from '../utils/disponibilidad';
 import { textoATelegramHTML } from '../utils/textUtils';
 import { useToast } from '../context/ToastContext';
@@ -228,15 +228,6 @@ export const PartidosTab = ({ jornadas = [], rivales = [], players = [], injurie
 
   const effectiveYear = availableYears.includes(yearFiltro) ? yearFiltro : (availableYears[0] ?? currentYear);
 
-  // Orden por defecto: fase (Apertura, Clausura, definición) y después N° de jornada.
-  const compareDefault = (a, b) => {
-    const faseDiff = ordenFase(a.fase) - ordenFase(b.fase);
-    if (faseDiff !== 0) return faseDiff;
-    // Por posición en NUMEROS_JORNADA, así Semifinal y Final van después de la 15
-    const pos = (j) => (NUMEROS_JORNADA.includes(String(j.numero_jornada)) ? NUMEROS_JORNADA.indexOf(String(j.numero_jornada)) : 999);
-    return pos(a) - pos(b);
-  };
-
   const getSortValue = (jornada, key) => {
     if (key === 'fecha') return jornada.fecha || null;
     if (key === 'rival') return jornada.rivales?.name || null;
@@ -272,7 +263,7 @@ export const PartidosTab = ({ jornadas = [], rivales = [], players = [], injurie
     .sort((a, b) => {
       // En un empate manda el orden por defecto, sin invertirse con la dirección.
       const diff = sortConfig.key ? compareByKey(a, b) : 0;
-      return diff !== 0 ? diff : compareDefault(a, b);
+      return diff !== 0 ? diff : compararJornadas(a, b);
     });
 
   return (
