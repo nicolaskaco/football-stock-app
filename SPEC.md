@@ -25,9 +25,11 @@ Internal management system for Club Atlético Peñarol (CAP) formative divisions
 | Routing | React Router v7 |
 | Backend/DB | Supabase (PostgreSQL + Auth + Storage + Edge Functions) |
 | Icons | lucide-react |
-| Excel export/import | xlsx |
+| Excel export/import | xlsx (SheetJS 0.20.3 from `cdn.sheetjs.com`: npm only publishes 0.18.5, which has prototype-pollution and ReDoS bugs when reading user files. Not tracked by `npm audit`: check for new versions by hand) |
 | PDF generation | jspdf + jspdf-autotable |
 | Charts | recharts |
+| Runtime | Node 22.12+ or 24 (`engines`; CI on Node 22). Tests: Vitest 5 |
+| Edge Functions | Deno, supabase-js pinned to the app's version (`@2.120.0`), checked by `src/utils/edgeFunctionsVersions.test.js` |
 
 ---
 

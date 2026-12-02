@@ -18,7 +18,7 @@
 // x-cron-secret, que tiene que coincidir con el secreto CRON_SECRET de la función.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 import { consultarSND, fichaFutbol, hastaToISO, idTipoDocumento, normalizarDocumento, SND_TIMEOUT_MS } from "../_shared/snd.ts";
 
 const VENTANA_DIAS = 30;

@@ -23,11 +23,11 @@ Authoritative spec: [SPEC.md](SPEC.md) covers all roles, the DB schema, permissi
 | Routing | React Router v7 |
 | Backend | Supabase (PostgreSQL + Auth + Storage + Edge Functions) |
 | Charts | recharts |
-| Exports | xlsx (Excel), jspdf + jspdf-autotable (PDF) |
+| Exports | xlsx (SheetJS 0.20.3, installed from the SheetJS CDN tarball because npm only has the vulnerable 0.18.5; `npm audit`/Dependabot don't track it, so check https://cdn.sheetjs.com for new versions by hand), jspdf + jspdf-autotable (PDF) |
 | Icons | lucide-react |
 | Deployment | Vercel (SPA rewrites in `vercel.json`) |
 
-App source is `.js`/`.jsx`, with no TypeScript. The only `.ts` files are the Supabase Edge Functions (Deno). Tests use Vitest and cover only pure logic: `src/utils/` and `supabase/functions/telegram-bot/logica.ts` (there are no component tests).
+App source is `.js`/`.jsx`, with no TypeScript. The only `.ts` files are the Supabase Edge Functions (Deno). Node 22.12+ or 24 (`engines` in `package.json`, what Vitest 5 supports; CI uses Node 22). Tests use Vitest 5 and cover only pure logic: `src/utils/` and `supabase/functions/telegram-bot/logica.ts` (there are no component tests).
 
 ---
 
@@ -41,6 +41,8 @@ npm test          # Vitest: tests de src/utils/*.test.js
 npm run preview   # Preview the production build
 npm run sync:shared  # Copia módulos de src/utils a supabase/functions/_shared/app (el bot los usa)
 ```
+
+Edge Functions import supabase-js pinned to the same exact version as `package.json` (`https://esm.sh/@supabase/supabase-js@2.120.0`; the app pins it without `^`), never `@2`. When you bump it in the app, bump every function and redeploy them all; `edgeFunctionsVersions.test.js` fails while they differ.
 
 If you change `constants`, `dateUtils`, `ageEligibility`, `suspensions`, `playerStats`, `disponibilidad` or `textUtils` in `src/utils`, run `npm run sync:shared`: the Telegram bot uses copies of them, and `sharedSync.test.js` fails until they match. Keep their relative imports with the `.js` extension, and redeploy `telegram-bot` after merging, or the bot keeps the old logic.
 

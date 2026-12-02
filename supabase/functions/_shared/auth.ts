@@ -5,7 +5,7 @@
 // Supabase no alcanza para saber que hay un usuario logueado: por eso se llama a
 // auth.getUser() acá.
 
-import { createClient, type SupabaseClient, type User } from "https://esm.sh/@supabase/supabase-js@2.89.0";
+import { createClient, type SupabaseClient, type User } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

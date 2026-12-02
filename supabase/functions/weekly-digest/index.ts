@@ -14,7 +14,7 @@
 // Con ?preview=1 devuelve el mensaje sin mandarlo ni loguear (para probar).
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 import { escapeHTML as e, sendTelegram } from "../_shared/telegram.ts";
 
 const CATEGORIAS = ["3era", "4ta", "5ta", "S16", "6ta", "7ma"]; // con ficha médica (sin Sub13)
