@@ -1,4 +1,4 @@
-import { CATEGORIAS_ESCENARIO_INVERTIDO, CATEGORIAS_PARTIDO, FASES_CAMPEONATO, JORNADAS_UNA_CATEGORIA } from './constants';
+import { CATEGORIAS_ESCENARIO_INVERTIDO, CATEGORIAS_PARTIDO, FASES_CAMPEONATO, JORNADAS_UNA_CATEGORIA, NUMEROS_JORNADA } from './constants';
 import { fechaPartidoDefault } from './dateUtils';
 
 /**
@@ -42,3 +42,35 @@ export const faseLabel = (jornada) => jornada?.fase || 'Definición';
 
 /** Orden de fase: Apertura, Clausura y después las jornadas sin fase (la definición). */
 export const ordenFase = (fase) => (FASES_CAMPEONATO.includes(fase) ? FASES_CAMPEONATO.indexOf(fase) : FASES_CAMPEONATO.length);
+
+const posicionNumero = (numero) => {
+  const i = NUMEROS_JORNADA.indexOf(String(numero));
+  return i === -1 ? NUMEROS_JORNADA.length : i;
+};
+
+// Jornada de una sola categoría (Semifinal / Final): orden de su categoría.
+// Las jornadas de las 5 categorías van antes (-1).
+const posicionCategoria = (jornada) => {
+  const partidos = jornada.partidos || [];
+  if (partidos.length !== 1) return -1;
+  const i = CATEGORIAS_PARTIDO.indexOf(partidos[0].categoria);
+  return i === -1 ? CATEGORIAS_PARTIDO.length : i;
+};
+
+/**
+ * Orden por defecto de las jornadas: fase (Apertura, Clausura, definición), N° de jornada
+ * (Semifinal y Final después de la 15), fecha ascendente y, con la misma fecha,
+ * la categoría (4ta, 5ta, S16, 6ta, 7ma). Sin número o sin fecha van al final.
+ */
+export function compararJornadas(a, b) {
+  const fase = ordenFase(a.fase) - ordenFase(b.fase);
+  if (fase !== 0) return fase;
+  const numero = posicionNumero(a.numero_jornada) - posicionNumero(b.numero_jornada);
+  if (numero !== 0) return numero;
+  if (a.fecha !== b.fecha) {
+    if (!a.fecha) return 1;
+    if (!b.fecha) return -1;
+    return a.fecha < b.fecha ? -1 : 1;
+  }
+  return posicionCategoria(a) - posicionCategoria(b);
+}
