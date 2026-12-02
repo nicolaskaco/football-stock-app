@@ -289,6 +289,26 @@ export const database = {
     return data;
   },
 
+  // Cambios de viático/complemento/contrato posteriores a `desde` (Tendencia de Gastos).
+  // Pagina para no cortar en el límite de 1000 filas de PostgREST.
+  async getSpendingHistory(desde) {
+    const PAGE = 1000;
+    const rows = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from('player_history')
+        .select('player_id, field_name, old_value, new_value, changed_at')
+        .in('field_name', ['viatico', 'complemento', 'contrato'])
+        .gt('changed_at', desde.toISOString())
+        .order('changed_at', { ascending: true })
+        .range(from, from + PAGE - 1);
+
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < PAGE) return rows;
+    }
+  },
+
   async addPlayerHistory(historyRecord) {
     const { data, error } = await supabase
       .from('player_history')
