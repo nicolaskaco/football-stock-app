@@ -36,7 +36,7 @@ Do not edit files, commit, push, or change the database. Use Bash only for read-
 
 ### Permissions
 
-- A new permission flag touches all four places: the DB column, **both** `setCurrentUser` blocks in `App.jsx` (`checkSession` and `handleLogin`), and the tab gating in `AdminDashboard`. Missing one of the two blocks is the classic bug: the permission works after login but is lost on reload, or the reverse.
+- A new permission flag touches three places: the DB column, its entry in `PERMISSION_FLAGS` in `src/utils/permissions.js` (plus its test), and the tab gating in `AdminDashboard`. `currentUser` is built only by `buildCurrentUser` (used by both `handleLogin` and `checkSession`); a second hand-written `setCurrentUser({...})` with permission flags is a regression: login and reload drift apart.
 - Actions gated in the UI are also enforced by RLS. Hiding a button doesn't protect the data.
 - Lists respect `currentUser.categoria`.
 - The `finanzas` role still sees only the Finanzas tab.
