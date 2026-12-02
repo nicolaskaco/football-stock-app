@@ -8,8 +8,8 @@
 //    inventory como anon (anon ya no tiene SELECT en esas tablas).
 //  - Devuelve solo los campos del funcionario que usa EmployeeView.
 //
-// Se despliega sin verificación de JWT del usuario: la llama alguien sin sesión de
-// Supabase Auth, con la anon key.
+// Se despliega con la verificación de JWT por defecto: la llama alguien sin sesión de
+// Supabase Auth, con la anon key, que también es un JWT válido.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
