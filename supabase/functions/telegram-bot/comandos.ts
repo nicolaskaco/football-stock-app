@@ -3,7 +3,7 @@
 // respuesta. El cliente es service-role, así que los filtros de permisos se aplican acá
 // (categorias visibles igual que la RLS de players; ver logica.ts).
 
-import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 import { escapeHTML as e } from "../_shared/telegram.ts";
 // Mismo código que la app (copias de src/utils, ver scripts/sync-shared.mjs)
 import { buildParteDisponibilidad, parteComoTexto } from "../_shared/app/disponibilidad.js";

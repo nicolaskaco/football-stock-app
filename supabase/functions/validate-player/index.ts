@@ -2,7 +2,7 @@
 // app_settings.portal_jugador_enabled (apagado por defecto) y devuelve solo id y nombre.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 import { publicFeatureEnabled } from "../_shared/auth.ts";
 
 const corsHeaders = {

@@ -92,6 +92,7 @@ Move items to **Completado** when shipped (change `- [ ]` to `- [x]` and add PR 
 - [ ] **I9. "Cargar COMETs" con varias jornadas el mismo día** — Hoy toma una sola "última jornada"; con varias finales el mismo día debería tomar todas las de esa fecha y repartir los informes por rival y categoría.
 - [ ] **I6. Detalle del chequeo SND en Actividad** — Ver desde Actividad, con nombres, qué fichas se actualizaron y quiénes no se encontraron en SND en cada corrida automática.
 - [x] **I24. Login con mayúsculas en el email** — El login buscaba los permisos con el email tal como se escribió, y un `Juan@…` entraba a un panel vacío hasta refrescar. Ahora usa el email que devuelve Auth, el mapeo de permisos y la regla de acceso están en `src/utils/permissions.js` (con test) y un usuario sin acceso ve un mensaje en lugar del panel vacío. *(PR #398 · 2026-12-02)*
+- [x] **I25. Dependencias sin vulnerabilidades** — `npm audit` de 28 a 0: jspdf 4.2.1 (crítica), react-router 7.18.7, SheetJS 0.20.3 desde su CDN (lee archivos de usuarios), supabase-js 2.120.0 (saca `ws`), vitest 5 y CI en Node 22. Las 11 Edge Functions usan la misma versión de supabase-js que la app, con un test que lo controla. *(PR #399 · 2026-12-02)*
 - [ ] **I5. Limpiar errores de lint heredados** y volver bloqueante el lint en CI.
 
 ### H. Auditoría
